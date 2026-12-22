@@ -4,7 +4,9 @@
 
 # ZFW — a host firewall for ZimaOS
 
-> **Current release:** v1.0.31 — **an expired ZimaOS session is now shown on the page instead of only in the browser console.** A ZimaOS access token lives three hours. When the one the browser holds has run out, every ZFW call answers `401` — and before this release the only trace was `HTTP 401` in the browser console while the tabs stayed empty. Now a notice above the tabs says the session has expired, names the daemon's reason (for example `invalid session: token expired`) and offers a *Reload* button; the next successful call hides it again, so a session renewed in another dashboard tab clears it by itself. A refresh also stops after the first `401` instead of sending every tab's request into the same refusal, and error texts the daemon sends as plain text now reach the status line. **Tested in Chrome on 2026-10-31** against a stand-in server that answers `401` in plain text like the daemon: the old page sent 11 requests and showed `Error in versions: HTTP 401`; the new page sent 2 and showed the notice with the reason, which disappeared after the next successful refresh.
+> **Current release:** v1.0.32 — **ZFW now also asks about host-network apps that were already running before it, and the daemon is built with Go 1.27.5 (five reachable standard-library vulnerabilities fixed).** An app with `network_mode: host` that was there before ZFW — the ZimaOS store's Tailscale page on port 5252, for example — has no starter rule, so the first apply closed its port and nothing on the page said so. Now it appears like a new app in the Exposure tab, in the banner and on the dashboard card, with the same three answers: *LAN only*, *Everyone*, *Block*. **An update still opens nothing:** on a host whose firewall was already on, such a port stays closed until you answer; on a fresh install it follows the new-app mode (LAN by default). ZFW does not ask about UDP ports it always admits (68, 9993, 41641) or sockets bound to a trusted interface such as `tailscale0`. **Measured on a ZimaBoard 2 (ZimaOS 1.8.1) on 2026-12-22:** v1.0.31 never asked about a host-network app that predated its baseline, while the port timed out from the LAN; after the update the question was there within 5 s, the firewall rules were unchanged and the port was still closed; *LAN only* opened it and *Block* closed it at once. The fresh-install case is covered by unit tests, not by a device test. Fixed by the toolchain: GO-2026-6859, GO-2026-7049, GO-2026-7051 (`net/http`), GO-2026-7052 (HTTP/2), GO-2026-7038 (`encoding/json`).
+>
+> **Previous release:** v1.0.31 — **an expired ZimaOS session is now shown on the page instead of only in the browser console.** A ZimaOS access token lives three hours. When the one the browser holds has run out, every ZFW call answers `401` — and before this release the only trace was `HTTP 401` in the browser console while the tabs stayed empty. Now a notice above the tabs says the session has expired, names the daemon's reason (for example `invalid session: token expired`) and offers a *Reload* button; the next successful call hides it again, so a session renewed in another dashboard tab clears it by itself. A refresh also stops after the first `401` instead of sending every tab's request into the same refusal, and error texts the daemon sends as plain text now reach the status line. **Tested in Chrome on 2026-10-31** against a stand-in server that answers `401` in plain text like the daemon: the old page sent 11 requests and showed `Error in versions: HTTP 401`; the new page sent 2 and showed the notice with the reason, which disappeared after the next successful refresh.
 >
 > **Previous release:** v1.0.30 — **the Nebula overlay joins the VPN bypass, and the daemon is built with Go 1.27.3 (GO-2026-6809 in crypto/x509 fixed).** ZFW lets traffic that arrives over a VPN interface through — Tailscale, ZeroTier, WireGuard (`wg+`), Zima Net (`tun0`) — but the list had no entry for Nebula, so a device in a Nebula network fell to the default-deny like an unknown LAN host. Now `nebula+` (the `nebula` sysext module names its device `nebula1`) is in the bypass list of `ZFW-IN`, `ZFW-IN6`, `DOCKER-USER` and the restore path; Nebula's UDP listen port still needs a rule (the Nebula module's tile adds it when Nebula is turned on). **Measured on a ZimaBoard 2 (ZimaOS 1.8.0) on 2026-10-23:** a device signed by the Nebula module's tile reached a service on the host over the overlay with no rule beyond the tile's listen-port rule.
 >
@@ -213,7 +215,7 @@ sh build.sh        # -> dist/zfw-<version>-<arch>.tar.gz  (per arch)
 
 Default arches: `amd64` (ZimaBoard 1/2, ZimaCube) and `arm64` (Lattepanda/Pi-class
 hosts). Override with `ARCHES="amd64" sh build.sh` to build a single arch.
-Requires `go` 1.27.3 — the exact toolchain is pinned by the `go` directive in `go.mod`,
+Requires `go` 1.27.5 — the exact toolchain is pinned by the `go` directive in `go.mod`,
 and any Go ≥ 1.21 on the build host downloads and switches to it on its own
 (`GOTOOLCHAIN=auto`) — plus `squashfs-tools` (`mksquashfs`). The image is packed with
 gzip — the ZimaOS kernel is built without zstd/xz squashfs support.
@@ -310,7 +312,7 @@ an **installer image** ([`chicohaager/zfw`](https://hub.docker.com/r/chicohaager
 multi-arch: amd64 + arm64). Run it on the ZimaOS host:
 
 ```sh
-sudo docker run --rm --privileged --pid=host -v /:/host chicohaager/zfw:1.0.31
+sudo docker run --rm --privileged --pid=host -v /:/host chicohaager/zfw:1.0.32
 ```
 
 `sudo` is not optional: on a stock ZimaOS the login user is not in the `docker`

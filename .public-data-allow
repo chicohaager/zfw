@@ -50,6 +50,7 @@ internal/handlers/middleware_test.go:192.168.50.77
 internal/httputil/redirect_test.go:10.0.0.1
 internal/httputil/redirect_test.go:192.168.50.50
 internal/rules/rules_test.go:192.168.50.100
+internal/system/apps_test.go:10.0.0.1
 tools/check-session-auth.py:192.168.50.100
 
 # --- maintainer identity where it is required to be public ---
