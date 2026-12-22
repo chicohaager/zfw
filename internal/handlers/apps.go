@@ -6,6 +6,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -91,9 +92,17 @@ func (s *Server) SyncApps(ctx context.Context) error {
 
 func (s *Server) syncAppsLocked(ctx context.Context, withdraw []apps.Entry) error {
 	now := s.clock()
+	_, serr := os.Stat(s.appsStatePath())
+	firstRun := os.IsNotExist(serr)
 	f, err := apps.Load(s.appsStatePath(), now)
 	if err != nil {
 		return err
+	}
+	live := appsLive(s.liveSnapshot())
+	if firstRun {
+		// Fresh install: nothing was filtered yet, so no port can have been left
+		// closed. The live record exists since v1.0.27; the chains tell the rest.
+		f.HoldExisting = live != nil || s.fw.Status(ctx).Active
 	}
 	ports, err := s.appPorts(ctx)
 	if err != nil {
@@ -127,7 +136,6 @@ func (s *Server) syncAppsLocked(ctx context.Context, withdraw []apps.Entry) erro
 			}
 		}
 	}
-	live := appsLive(s.liveSnapshot())
 	f = apps.Detect(f, cands, live, now)
 	if err := apps.Save(s.appsStatePath(), f); err != nil {
 		return err

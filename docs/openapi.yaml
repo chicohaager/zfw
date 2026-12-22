@@ -177,6 +177,8 @@ components:
         since:     { type: string, format: date-time }
         last_seen: { type: string, format: date-time }
         present:   { type: boolean, description: The container offers the port right now. }
+        existing:  { type: boolean, description: "A host-network app that was running before ZFW first ran here (v1.0.32)." }
+        held:      { type: boolean, description: "While pending the port stays closed even in mode lan: a firewall was already filtering when ZFW began to ask about existing apps (v1.0.32)." }
         open:      { type: boolean, description: An app chain admits the port right now. }
     Finding:
       type: object
@@ -502,6 +504,7 @@ paths:
       summary: Set what an unanswered new app port does until it is answered.
       description: >-
         lan (default) = reachable from the configured LAN; block = closed, as before v1.0.28.
+        An entry marked held stays closed in both modes until it is answered.
         Takes effect at once through the app chains (no apply).
       requestBody:
         required: true

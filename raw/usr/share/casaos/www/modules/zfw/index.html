@@ -83,11 +83,11 @@
         <span class="badge badge-unverified">unverified</span> firewall active, but no record of what was applied &mdash; apply once &middot;
         <span class="badge badge-local">localhost</span> local only.
         <span class="badge badge-pending">not yet applied</span> marks ports where your saved rules differ from what is live.
-        <span class="badge badge-decide">decide</span> marks a port a new app opened that no rule covers yet.
+        <span class="badge badge-decide">decide</span> marks an app's port that no rule covers yet.
       </p>
       <div id="apps-panel" class="apps-panel">
         <div class="apps-head">
-          <h3>New app ports</h3>
+          <h3>App ports without a rule</h3>
           <label class="apps-mode">Until you decide, a new app's port is
             <select id="apps-mode">
               <option value="lan">reachable from your LAN</option>
@@ -98,6 +98,8 @@
         <p class="panel-hint">
           When an app (from the ZimaOS store or started by hand) publishes a port that no rule covers, ZFW asks here
           and on the ZimaOS dashboard. Each answer is saved as a normal rule and takes effect right away, without an apply.
+          It also asks about apps on the host network that were already running when ZFW was installed. After an update
+          of ZFW those stay blocked until you decide, whatever is selected above.
           &ldquo;Everyone&rdquo; means every source that can reach this host &mdash; from the internet only if your router forwards the port or a tunnel points at it.
         </p>
         <div id="apps-list"><div class="loading">Loading&hellip;</div></div>

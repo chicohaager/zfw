@@ -2,6 +2,7 @@ package apps
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -81,14 +82,72 @@ func TestDetectNeedsDenyAndARecord(t *testing.T) {
 	}
 }
 
-func TestDetectHostZoneUsesBaseline(t *testing.T) {
+// Host-network apps that were running before ZFW first ran are asked about
+// too. On a fresh install their port follows the mode; where a firewall was
+// already filtering, it stays closed until answered: an update opens nothing.
+func TestDetectAsksAboutExistingHostApps(t *testing.T) {
 	base := t0.Add(-time.Hour)
 	old := Candidate{Container: "node-old", Zone: "host", Proto: "tcp", Port: 9100, Started: base.Add(-time.Minute)}
 	fresh := Candidate{Container: "node-new", Zone: "host", Proto: "tcp", Port: 9101, Started: base.Add(time.Minute)}
 	unknown := Candidate{Container: "node-x", Zone: "host", Proto: "tcp", Port: 9102}
-	f := Detect(File{Mode: ModeLAN, Baseline: base}, []Candidate{old, fresh, unknown}, liveDeny(nil), t0)
-	if got := keys(f); len(got) != 1 || !strings.Contains(got[0], "9101") {
-		t.Fatalf("only the container started after the baseline is new, got %v", got)
+	for _, tc := range []struct {
+		name             string
+		hold             bool
+		mode             string
+		oldOpen, newOpen bool
+	}{
+		{"fresh install, lan mode", false, ModeLAN, true, true},
+		{"fresh install, block mode", false, ModeBlock, false, false},
+		{"update, lan mode", true, ModeLAN, false, true},
+		{"update, block mode", true, ModeBlock, false, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			live := liveDeny(nil)
+			f := Detect(File{Mode: tc.mode, Baseline: base, HoldExisting: tc.hold}, []Candidate{old, fresh, unknown}, live, t0)
+			if len(f.Entries) != 2 {
+				t.Fatalf("want a question for 9100 and 9101 (9102 has no start time), got %v", keys(f))
+			}
+			active := map[int]bool{}
+			for _, e := range Active(f, live) {
+				active[e.Port] = true
+			}
+			for _, e := range f.Entries {
+				want := tc.newOpen
+				if e.Port == 9100 {
+					want = tc.oldOpen
+				}
+				if e.Existing != (e.Port == 9100) {
+					t.Errorf("port %d: existing=%v", e.Port, e.Existing)
+				}
+				if active[e.Port] != want || (e.Reach(tc.mode) == "lan") != want {
+					t.Errorf("port %d: active=%v reach=%q, want open=%v", e.Port, active[e.Port], e.Reach(tc.mode), want)
+				}
+			}
+		})
+	}
+}
+
+// A held question opens once answered, and only as far as the answer says.
+func TestHeldEntryOpensWhenAnswered(t *testing.T) {
+	e := Entry{Key: "k", Zone: "host", Proto: "tcp", Port: 5252, State: LAN, Present: true, Existing: true, Held: true}
+	if got := Active(File{Mode: ModeLAN, Entries: []Entry{e}}, liveDeny(nil)); len(got) != 1 || got[0].Open() != "lan" {
+		t.Fatalf("answered entry must be admitted from the LAN: %+v", got)
+	}
+}
+
+// ZFW-IN accepts these before any rule: asking would be wrong twice — the
+// port is not closed, and "Block" would have no effect.
+func TestDetectSkipsAlwaysAllowedHostPorts(t *testing.T) {
+	at := t0.Add(-2 * time.Hour)
+	var cs []Candidate
+	for _, p := range []int{68, 9993, 41641} {
+		cs = append(cs, Candidate{Container: "ts", Zone: "host", Proto: "udp", Port: p, Started: at})
+	}
+	cs = append(cs, Candidate{Container: "ts", Zone: "host", Proto: "tcp", Port: 41641, Started: at},
+		Candidate{Container: "ts", Zone: "host", Proto: "tcp", Port: 5252, Started: at})
+	f := Detect(File{Mode: ModeLAN, Baseline: t0}, cs, liveDeny(nil), t0)
+	if len(f.Entries) != 2 || f.Entries[0].Proto != "tcp" || f.Entries[1].Port != 5252 {
+		t.Fatalf("want only the two tcp ports, got %v", keys(f))
 	}
 }
 
@@ -198,6 +257,37 @@ func TestLoadFirstRunSetsBaseline(t *testing.T) {
 	g, err := Load(p, t0.Add(time.Hour))
 	if err != nil || g.Mode != ModeBlock || !g.Baseline.Equal(t0) || len(g.Entries) != 1 {
 		t.Fatalf("round trip: %+v %v", g, err)
+	}
+}
+
+// State files written before existing apps were asked about belong to
+// installs that may have left such a port closed on purpose: hold.
+func TestLoadOldFileHoldsExisting(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "apps.json")
+	if err := os.WriteFile(p, []byte(`{"v":1,"mode":"lan","baseline":"2026-10-08T12:00:00Z","entries":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := Load(p, t0)
+	if err != nil || !f.HoldExisting {
+		t.Fatalf("v1 file must hold existing apps: %+v %v", f, err)
+	}
+	f.HoldExisting = false
+	if err := Save(p, f); err != nil {
+		t.Fatal(err)
+	}
+	if g, err := Load(p, t0); err != nil || g.HoldExisting {
+		t.Fatalf("a current file keeps its own value: %+v %v", g, err)
+	}
+}
+
+func TestCardTextExisting(t *testing.T) {
+	e := Entry{Title: "Tailscale", Port: 5252, Proto: "tcp", Existing: true}
+	if s := CardText(e, ModeLAN); !strings.Contains(s, "Tailscale uses port 5252/tcp") || !strings.Contains(s, "LAN only") {
+		t.Errorf("existing, lan mode: %q", s)
+	}
+	e.Held = true
+	if s := CardText(e, ModeLAN); !strings.Contains(s, "keeps it closed") {
+		t.Errorf("held must not claim LAN access: %q", s)
 	}
 }
 

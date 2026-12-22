@@ -156,7 +156,12 @@ after your rules. "Covers" means the rule names the port, or applies to all port
 your whole LAN (source *any* or a range containing the LAN, no schedule) — a country or
 feed deny or an admin-PC allow over all ports does not stop the question. "New" is deliberately narrow, so an update never opens what you had
 left closed: a published port counts only if it was not in the inventory of the last
-apply, a host-network app only if its container started after this version first ran.
+apply. A host-network app always counts, since v1.0.32 also one that was running before
+ZFW: the starter rules cover published ports only, so the first apply used to close its
+port without a word (the ZimaOS store's Tailscale page on 5252, for example). On a fresh
+install such a port follows the mode above; after an update of a host whose firewall was
+on, it **stays closed until you answer**. ZFW does not ask about the UDP ports it always
+allows, nor about sockets bound to a trusted interface such as `tailscale0`.
 
 `localhost`, the host's own IP and the mesh interfaces (`tailscale0`, ZeroTier,
 WireGuard, Nebula (`nebula+`) and `tun0` for ZimaOS' own Zima Net) are always allowed — so VPN access

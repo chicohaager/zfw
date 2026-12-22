@@ -71,7 +71,10 @@ func CardID(e Entry) string { return "zfw:app:" + e.Key }
 // CardText is the card's body, in English like the whole ZFW UI.
 func CardText(e Entry, mode string) string {
 	what := fmt.Sprintf("%s opened port %d/%s.", e.Title, e.Port, e.Proto)
-	if mode == ModeBlock {
+	if e.Existing {
+		what = fmt.Sprintf("%s uses port %d/%s and no rule covers it.", e.Title, e.Port, e.Proto)
+	}
+	if !e.pendingOpen(mode) {
 		return what + " ZFW keeps it closed until you decide who may reach it."
 	}
 	return what + " ZFW made it reachable from your LAN only — decide whether that stays, opens to everyone, or closes."
@@ -83,7 +86,7 @@ func buildCard(e Entry, mode string) yskCard {
 		ID: CardID(e), CardType: "long-notice", RenderType: "icon-text-notice",
 		Content: yskContent{
 			TitleIcon: cardIcon,
-			TitleText: "ZFW Firewall — new app port",
+			TitleText: "ZFW Firewall — app port without a rule",
 			BodyIconWithText: &yskIconText{
 				Icon: cardIcon, Description: CardText(e, mode),
 			},

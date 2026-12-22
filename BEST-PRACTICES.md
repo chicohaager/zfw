@@ -145,16 +145,20 @@ it is already closed by the catch-all for new container ports, and opens only
 once a rule allows it and you apply.
 
 **New app ports (v1.0.28).** A port a new app opened that no rule covers carries a
-**decide** tag, appears in the *New app ports* panel at the top of the tab and in a
+**decide** tag, appears in the *App ports without a rule* panel at the top of the tab and in a
 banner above all tabs, and — while a ZimaOS dashboard is open — as a card there that
 opens ZFW (you answer in ZFW, not on the card). Until
 you answer it is reachable from your LAN only; switch the panel's mode to *blocked* if
 you prefer the strict behaviour of v1.0.27. Answer with **LAN only**, **Everyone** or
 **Block**: the answer becomes a normal rule (named after the app and port) and works
-immediately, without Safe-Apply. Two things to know:
+immediately, without Safe-Apply. Things to know:
 
 - **Everyone** means every source that can reach the host. From the internet that is
   only true if your router forwards the port or a tunnel points at it — but then it is.
+- **Apps that were there before ZFW (v1.0.32).** Apps on the host network
+  (`network_mode: host`, e.g. Tailscale's web page or NetAlertX) are not in the starter
+  rules. ZFW asks about them too. After an update of a host whose firewall was on, they
+  stay closed until you answer, even in the *reachable from your LAN* mode.
 - Answer before editing rules, or save your edits first: the answer is written into
   `rules.json`, so ZFW refuses it while the Rules tab holds unsaved changes.
 - **What counts as "a rule covers the port".** A rule that names the port (in a list

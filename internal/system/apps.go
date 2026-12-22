@@ -142,20 +142,8 @@ func hostNetPorts(ctx context.Context, cs []hostNetContainer) []AppPort {
 			if len(fs) < 4 {
 				continue
 			}
-			local := fs[3]
-			i := strings.LastIndex(local, ":")
-			if i < 0 {
-				continue
-			}
-			host := strings.Trim(local[:i], "[]")
-			if pct := strings.Index(host, "%"); pct >= 0 {
-				host = host[:pct] // 0.0.0.0%eth0 — bound to a device
-			}
-			if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-				continue
-			}
-			port, err := strconv.Atoi(local[i+1:])
-			if err != nil {
+			port, ok := listenAddr(fs[3])
+			if !ok {
 				continue
 			}
 			for _, m := range ssPID.FindAllStringSubmatch(line, -1) {
@@ -175,6 +163,33 @@ func hostNetPorts(ctx context.Context, cs []hostNetContainer) []AppPort {
 		}
 	}
 	return res
+}
+
+// trustedIfaces are the interfaces ZFW's chains admit as a whole (compiler:
+// hostBypass); a trailing "+" is a prefix, as in iptables.
+var trustedIfaces = []string{"lo", "docker0", "br-+", "virbr0", "tailscale0", "zt+", "wg+", "tun0", "nebula+"}
+
+// listenAddr reads ss' local address column and returns the port if ZFW can
+// have anything to say about it: not for a loopback address, and not for a
+// socket bound to a trusted interface — tailscaled keeps its peer API there on
+// a random port, which would be a new question after every start.
+func listenAddr(local string) (int, bool) {
+	i := strings.LastIndex(local, ":")
+	if i < 0 {
+		return 0, false
+	}
+	// "0.0.0.0%eth0", "[fe80::1]%eth0" — bound to a device
+	host, dev, _ := strings.Cut(local[:i], "%")
+	for _, t := range trustedIfaces {
+		if p, wild := strings.CutSuffix(t, "+"); dev == t || wild && strings.HasPrefix(dev, p) {
+			return 0, false
+		}
+	}
+	if ip := net.ParseIP(strings.Trim(host, "[]")); ip != nil && ip.IsLoopback() {
+		return 0, false
+	}
+	port, err := strconv.Atoi(local[i+1:])
+	return port, err == nil
 }
 
 func containerOfPID(pid string, cs []hostNetContainer) (hostNetContainer, bool) {

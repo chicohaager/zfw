@@ -1065,7 +1065,7 @@ async function loadExposure() {
   const pendingText = {
     'rules-not-applied': 'Your saved rules give a different answer for this port — they are not applied yet. Click Safe-Apply.',
     'published-after-apply': 'This container port was published after the last apply. It is closed by the catch-all for new container ports until a rule allows it and you apply.',
-    'app-decision': 'A new app opened this port and no rule covers it yet. Decide who may reach it — the answer takes effect right away.',
+    'app-decision': 'An app uses this port and no rule covers it yet. Decide who may reach it — the answer takes effect right away.',
   };
   const rows = d.map(s => {
     // restricted still counts as exposed: someone on the network can connect.
@@ -1162,7 +1162,7 @@ async function loadApps() {
       <td class="mono">${esc(e.port)}/${esc(e.proto)}</td>
       <td>${esc(e.zone === 'host' ? 'host network' : 'published')}</td>
       <td>${e.state === 'pending'
-        ? `<span class="badge badge-decide">decide</span> ${e.open ? 'reachable from your LAN for now' : 'blocked for now'}`
+        ? `<span class="badge badge-decide">decide</span> ${e.open ? 'reachable from your LAN for now' : 'blocked for now'}${e.held ? ' — was running before ZFW asked about it' : ''}`
         : esc(word[e.state] || e.state)}</td>
       <td class="exp-actions">${appButtons(e.key)}</td>
     </tr>`;
@@ -1170,7 +1170,7 @@ async function loadApps() {
   if (list) {
     list.innerHTML = (pending.length || answered.length)
       ? `<table class="tbl"><thead><tr><th>App</th><th>Port</th><th>Kind</th><th>Status</th><th></th></tr></thead><tbody>${pending.map(row).join('')}${answered.map(row).join('')}</tbody></table>`
-      : '<div class="loading">No new app ports. ZFW asks here when an app opens a port no rule covers.</div>';
+      : '<div class="loading">No open questions. ZFW asks here when an app uses a port no rule covers.</div>';
     wireAppButtons(list);
   }
   const banner = $('#apps-banner');
@@ -1178,7 +1178,7 @@ async function loadApps() {
     banner.hidden = pending.length === 0;
     if (pending.length) {
       const names = pending.slice(0, 3).map(e => `${esc(e.title)} (${esc(e.port)}/${esc(e.proto)})`).join(', ');
-      banner.innerHTML = `<b>${pending.length} new app port${pending.length === 1 ? '' : 's'} waiting for your decision:</b> ${names}${pending.length > 3 ? ', …' : ''} ` +
+      banner.innerHTML = `<b>${pending.length} app port${pending.length === 1 ? '' : 's'} waiting for your decision:</b> ${names}${pending.length > 3 ? ', …' : ''} ` +
         `<button class="btn-secondary" id="apps-banner-go">Decide</button>`;
       $('#apps-banner-go').addEventListener('click', () => { showTab('exposure'); $('#apps-panel').scrollIntoView({ block: 'start' }); });
     }

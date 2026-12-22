@@ -89,3 +89,32 @@ x-casaos:
 		}
 	}
 }
+
+// Measured on a running tailscaled: its peer API and discovery sockets sit on
+// random ports bound to tailscale0. ZFW admits that interface as a whole, so
+// they are no app port to ask about — and would be a new question per start.
+func TestListenAddr(t *testing.T) {
+	for _, tc := range []struct {
+		local string
+		port  int
+		ok    bool
+	}{
+		{"0.0.0.0:5252", 5252, true},
+		{"*:20211", 20211, true},
+		{"[::]:20211", 20211, true},
+		{"0.0.0.0%eth0:67", 67, true},
+		{"192.0.2.5:3702", 3702, true},
+		{"127.0.0.1:631", 0, false},
+		{"127.0.0.53%lo:53", 0, false},
+		{"[::1]:631", 0, false},
+		{"100.64.0.2%tailscale0:56536", 0, false},
+		{"[fd7a:115c:a1e0::1]%tailscale0:48023", 0, false},
+		{"10.0.0.1%wg0:8080", 0, false},
+		{"0.0.0.0%br-7bf3:80", 0, false},
+		{"garbage", 0, false},
+	} {
+		if port, ok := listenAddr(tc.local); port != tc.port || ok != tc.ok {
+			t.Errorf("%s: got %d %v, want %d %v", tc.local, port, ok, tc.port, tc.ok)
+		}
+	}
+}

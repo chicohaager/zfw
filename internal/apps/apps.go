@@ -17,13 +17,17 @@
 // apply creates and jumps to but never flushes; only `zfw apps` rewrites
 // their content. Adding one ACCEPT for one port cannot lock anyone out.
 //
-// "New" is narrow on purpose, so an upgrade never opens a port the operator
-// had left closed:
+// What gets a question is narrow on purpose, and an upgrade never opens a
+// port the operator had left closed:
 //   - docker zone: the port is not in the inventory of the applied rule set
 //     (it was published after the last apply — exactly what the Exposure tab
 //     calls "new since apply");
-//   - host zone (network_mode: host): the container started after this
-//     package first ran on the host (Baseline);
+//   - host zone (network_mode: host): every container. One that was running
+//     before this package first ran (Baseline) is marked Existing: the starter
+//     rules cover published ports only, so its port is closed by the first
+//     apply without a word. On a fresh install its port follows the mode like
+//     a new app's; where a firewall was already filtering (HoldExisting) it is
+//     Held — closed until answered, whatever the mode;
 //   - and in both cases no live rule answers for the port (rules.Decides).
 package apps
 
@@ -69,6 +73,11 @@ type Entry struct {
 	Since     time.Time `json:"since"`             // first seen
 	LastSeen  time.Time `json:"last_seen"`         // last seen published/listening
 	Present   bool      `json:"present"`           // published/listening right now
+	// Existing: a host-network app that was running before ZFW first ran here.
+	Existing bool `json:"existing,omitempty"`
+	// Held: while pending the port stays closed even in ModeLAN, because it may
+	// have been left closed on purpose before ZFW asked about existing apps.
+	Held bool `json:"held,omitempty"`
 }
 
 // Candidate is a port a running container offers to the network right now.
@@ -91,16 +100,24 @@ func KeyOf(zone, proto string, port int, container string) string {
 type File struct {
 	V        int       `json:"v"`
 	Mode     string    `json:"mode"`     // ModeLAN | ModeBlock
-	Baseline time.Time `json:"baseline"` // host-zone containers started before this are not "new"
-	Entries  []Entry   `json:"entries"`
+	Baseline time.Time `json:"baseline"` // host-zone containers started before this are Existing
+	// HoldExisting: a firewall was already filtering when this file was created
+	// (or the file predates the question for existing apps), see Entry.Held.
+	HoldExisting bool    `json:"hold_existing"`
+	Entries      []Entry `json:"entries"`
 }
 
+// fileVersion 2 added HoldExisting.
+const fileVersion = 2
+
 // Load reads the state file. A missing file is a first run: the baseline is
-// set to now so that host-network apps already running are not treated as new.
+// set to now, which tells apps already running from new ones. HoldExisting
+// starts out true, the safe side; the daemon clears it on its first sync when
+// no firewall was filtering yet.
 func Load(path string, now time.Time) (File, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return File{V: 1, Mode: ModeLAN, Baseline: now}, nil
+		return File{V: fileVersion, Mode: ModeLAN, Baseline: now, HoldExisting: true}, nil
 	}
 	if err != nil {
 		return File{}, err
@@ -115,12 +132,15 @@ func Load(path string, now time.Time) (File, error) {
 	if f.Baseline.IsZero() {
 		f.Baseline = now
 	}
+	if f.V < fileVersion {
+		f.HoldExisting = true
+	}
 	return f, nil
 }
 
 // Save writes the state atomically with mode 0600.
 func Save(path string, f File) error {
-	f.V = 1
+	f.V = fileVersion
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err
@@ -159,6 +179,17 @@ type Live struct {
 	Published func(port int) bool // the applied inventory (LiveSnapshot.Published)
 }
 
+// alwaysAllowed reports the UDP ports ZFW-IN accepts ahead of every rule
+// (compiler: DHCP client, ZeroTier, Tailscale). They are open whatever the
+// answer, so there is nothing to ask.
+func alwaysAllowed(c Candidate) bool {
+	return c.Proto == "udp" && (c.Port == 68 || c.Port == 9993 || c.Port == 41641)
+}
+
+// pendingOpen reports whether the entry, while unanswered, is reachable from
+// the LAN.
+func (e Entry) pendingOpen(mode string) bool { return mode == ModeLAN && !e.Held }
+
 // Detect merges the running candidates into the stored entries.
 //
 // live is nil when ZFW has no record of what it applied (firewall off, never
@@ -187,15 +218,17 @@ func Detect(f File, cands []Candidate, live *Live, now time.Time) File {
 		if !deny || rules.Decides(live.Rules, c.Zone, c.Proto, c.Port) {
 			continue
 		}
+		existing := false
 		switch c.Zone {
 		case "docker":
 			if live.Published != nil && live.Published(c.Port) {
 				continue // in the applied inventory: left closed on purpose
 			}
 		case "host":
-			if c.Started.IsZero() || !c.Started.After(f.Baseline) {
-				continue // already running before ZFW started asking
+			if c.Started.IsZero() || alwaysAllowed(c) {
+				continue // start time unknown (retried next sync), or never filtered
 			}
+			existing = !c.Started.After(f.Baseline)
 		default:
 			continue
 		}
@@ -207,6 +240,7 @@ func Detect(f File, cands []Candidate, live *Live, now time.Time) File {
 			Key: key, Container: c.Container, AppID: c.AppID, Title: title,
 			Zone: c.Zone, Proto: c.Proto, Port: c.Port, State: Pending,
 			Since: now, LastSeen: now, Present: true,
+			Existing: existing, Held: existing && f.HoldExisting,
 		})
 		byKey[key] = len(f.Entries) - 1
 	}
@@ -271,7 +305,7 @@ func (e Entry) Reach(mode string) string {
 	case LAN:
 		return "lan"
 	case Pending:
-		if mode == ModeLAN {
+		if e.pendingOpen(mode) {
 			return "lan"
 		}
 	}
@@ -298,7 +332,7 @@ func Active(f File, live *Live) []Entry {
 		case LAN, Any:
 			out = append(out, e)
 		case Pending:
-			if f.Mode == ModeLAN {
+			if e.pendingOpen(f.Mode) {
 				out = append(out, e)
 			}
 		}
