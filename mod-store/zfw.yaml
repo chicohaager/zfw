@@ -72,10 +72,10 @@ version: 1.0.32
 artifacts:
   amd64:
     url: "https://github.com/chicohaager/zfw/releases/download/v{{version}}/zfw-{{version}}-amd64.tar.gz"
-    sha256: a750bd484e984d6c6d13e4fb4e93a7b38ec4754b77460dfe8faf61e343f91b04
+    sha256: 3a598ec2e90a9c91b6b7601d3e6e98cc5a3f92d0317f49adc82e7c9469c13cb1
   arm64:
     url: "https://github.com/chicohaager/zfw/releases/download/v{{version}}/zfw-{{version}}-arm64.tar.gz"
-    sha256: 4639284871e5f34eeb8771df476729333c191ee94fd894c22168af264c8f131b
+    sha256: 59ae6ba242acc91e749640494bb3731db0697fbae2a40a599a8b7f26e413e3fd
 
 # UI-side metadata mirrors raw/usr/share/casaos/modules/zfw.json so the
 # Mod-Store listing renders identically to the installed module's
