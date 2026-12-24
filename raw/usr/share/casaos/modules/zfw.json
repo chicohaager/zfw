@@ -1,5 +1,6 @@
 {
   "name": "zfw",
+  "version": "v1.0.32",
   "ui": {
     "name": "zfw",
     "title": { "en_us": "ZFW Firewall", "de_de": "ZFW Firewall" },

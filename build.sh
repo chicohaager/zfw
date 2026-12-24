@@ -58,6 +58,12 @@ echo "Toolchain:         $GOTOOLCHAIN ($(go version))"
 echo "Arches:            $ARCHES"
 echo "SOURCE_DATE_EPOCH: $SOURCE_DATE_EPOCH"
 
+# The manifest carries the version too; ZimaOS reads it there. Kept in step like the frontend's ?v=.
+MANIFEST="$RAW/usr/share/casaos/modules/$NAME.json"
+sed -i -E "s/^(  \"version\": \")[^\"]*\"/\1v${VERSION}\"/" "$MANIFEST"
+grep -q "^  \"version\": \"v${VERSION}\",\$" "$MANIFEST" \
+  || { echo "$MANIFEST has no \"version\": \"v$VERSION\" line" >&2; exit 1; }
+
 # 1. Format-check, vet, test (run once — independent of arch).
 echo "[1/4] gofmt + go vet + test..."
 mkdir -p "$RAW/usr/bin" "$DIST"
